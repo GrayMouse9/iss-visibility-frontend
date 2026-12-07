@@ -30,19 +30,32 @@ function PointMedia({ point }: { point?: ObservationPoint }) {
 
 function CreateDraftForm() {
   const [name, setName] = useState('')
-  const [image, setImage] = useState<File>()
+  const [image, setImage] = useState<{ file: File; previewUrl: string }>()
   const [video, setVideo] = useState<File>()
   const dispatch = useAppDispatch()
+  const imagePreview = image?.previewUrl
+
+  useEffect(() => {
+    if (imagePreview) return () => URL.revokeObjectURL(imagePreview)
+  }, [imagePreview])
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    await dispatch(createObservationPointDraft({ name: name.trim(), image, video }))
+    await dispatch(createObservationPointDraft({ name: name.trim(), image: image?.file, video }))
   }
   return <Form className="creation-form" onSubmit={submit}>
     <section className="field">
       <div className="field__label">Изображение</div>
-      <img className="media" src={defaultObservationPointImage} alt="Изображение по умолчанию" />
+      <img
+        className="media"
+        src={imagePreview || defaultObservationPointImage}
+        alt={imagePreview ? 'Выбранное изображение' : 'Изображение по умолчанию'}
+      />
       <label className="file">Выбрать изображение
-        <input type="file" aria-label="Выбрать изображение" accept="image/jpeg,image/png,image/webp" onChange={e => setImage(e.target.files?.[0])} />
+        <input type="file" aria-label="Выбрать изображение" accept="image/jpeg,image/png,image/webp" onChange={event => {
+          const file = event.target.files?.[0]
+          setImage(file ? { file, previewUrl: URL.createObjectURL(file) } : undefined)
+        }} />
       </label>
     </section>
     <section className="field">
