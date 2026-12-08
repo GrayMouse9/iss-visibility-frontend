@@ -1,5 +1,5 @@
-import { useEffect } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ObservationPointVideo } from '../components/ObservationPointVideo'
 import { useAppDispatch, useAppSelector } from '../store/store'
 import { loadObservationPointFeed, setObservationPointLike } from '../store/observationPointsSlice'
@@ -7,19 +7,38 @@ import { RequestError } from '../components/RequestError'
 
 export function ObservationPointFeedPage() {
   const { id } = useParams()
+  const [query] = useSearchParams()
+  const after = id === undefined ? query.get('after') ?? undefined : undefined
+  const navigate = useNavigate()
+  const loadedPointId = useRef<string | null>(null)
+  const [retry, setRetry] = useState(0)
   const dispatch = useAppDispatch()
-  const { point: observationPoint, nextId, loading, error } = useAppSelector(state => state.observationPoints.feed)
+  const { point: observationPoint, loading, error } = useAppSelector(state => state.observationPoints.feed)
   const { token, isAuthenticated } = useAppSelector(state => state.auth)
   useEffect(() => {
-    const request = dispatch(loadObservationPointFeed(id))
+    if (id !== undefined && loadedPointId.current === id) {
+      loadedPointId.current = null
+      return
+    }
+
+    const request = dispatch(loadObservationPointFeed({ id, after }))
+    if (id === undefined) {
+      void request.then(result => {
+        if (!loadObservationPointFeed.fulfilled.match(result)) return
+        const pointId = String(result.payload.point.id)
+        // Сохраняем адрес показанной карточки для F5 и кнопки браузера «Назад».
+        loadedPointId.current = pointId
+        navigate(`/feed/${pointId}`, { replace: true })
+      })
+    }
     return () => { request.abort() }
-  }, [dispatch, id, token])
+  }, [after, dispatch, id, navigate, retry, token])
 
   if (!observationPoint) {
     return <section className="feed-empty">
       {!loading && <>
         <h1 className="title">{error === 'Точка наблюдения не найдена' ? error : 'Лента недоступна'}</h1>
-        <RequestError message={error === 'Точка наблюдения не найдена' ? null : error} onRetry={() => dispatch(loadObservationPointFeed(id))} />
+        <RequestError message={error === 'Точка наблюдения не найдена' ? null : error} onRetry={() => setRetry(attempt => attempt + 1)} />
         <Link to="/observation_points">К плитке</Link>
       </>}
     </section>
@@ -64,7 +83,7 @@ export function ObservationPointFeedPage() {
                   <span className="action__icon action__icon--like" aria-hidden="true" />
                   <span className="action__label">{observationPoint.likes}</span>
                 </div>}
-            <Link className="action" to={`/feed/${nextId}`}>
+            <Link className="action" to={`/feed?after=${observationPoint.id}`}>
               <span className="action__icon action__icon--next" aria-hidden="true" />
               <span className="action__label">Далее</span>
             </Link>

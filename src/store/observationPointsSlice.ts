@@ -10,19 +10,21 @@ import type { RootState } from './store'
 
 type Source = 'api' | 'mock'
 interface RequestState { loading: boolean; error: string | null; requestId: string | null }
+export const catalogPageSize = 10
+
 export interface ObservationPointsState {
   minLatitude: number
   latitudeInput: number
-  catalog: RequestState & { items: ObservationPoint[]; source: Source }
-  feed: RequestState & { point: ObservationPoint | null; nextId: number | null; source: Source }
+  catalog: RequestState & { items: ObservationPoint[]; source: Source; page: number; total: number }
+  feed: RequestState & { point: ObservationPoint | null; source: Source }
   draft: RequestState & { point: ObservationPoint | null; loaded: boolean }
   mutation: RequestState
 }
 const requestState: RequestState = { loading: false, error: null, requestId: null }
 const initialState: ObservationPointsState = {
   minLatitude: -90, latitudeInput: -90,
-  catalog: { ...requestState, items: [], source: 'api' },
-  feed: { ...requestState, point: null, nextId: null, source: 'api' },
+  catalog: { ...requestState, items: [], source: 'api', page: 1, total: 0 },
+  feed: { ...requestState, point: null, source: 'api' },
   draft: { ...requestState, point: null, loaded: false },
   mutation: { ...requestState },
 }
@@ -42,15 +44,23 @@ function pointFromResponse(point: DtoObservationPointFeed & DtoObservationPointL
 export const loadObservationPoints = createPointsThunk(
   'observationPoints/loadCatalog',
   async (_, { getState, rejectWithValue, signal }) => {
-    const { auth, observationPoints: { minLatitude } } = getState()
+    const { auth, observationPoints: { minLatitude, catalog } } = getState()
+    const offset = (catalog.page - 1) * catalogPageSize
     try {
       const response = await observationPointsApi.observationPoints.observationPointsList(
-        { min_latitude: minLatitude }, { headers: authorizationHeaders(auth.token), signal },
+        { min_latitude: minLatitude, limit: catalogPageSize, offset },
+        { headers: authorizationHeaders(auth.token), signal },
       )
-      return { items: response.data.map(pointFromResponse), source: 'api' as Source }
+      const totalHeader = response.headers['x-total-count']
+      const total = Number(totalHeader)
+      if (typeof totalHeader !== 'string' || !/^\d+$/.test(totalHeader) || !Number.isSafeInteger(total)) {
+        return rejectWithValue('Ответ каталога не содержит корректного числа точек.')
+      }
+      return { items: response.data.map(pointFromResponse), source: 'api' as Source, total }
     } catch (error) {
       if (!auth.isAuthenticated && apiUnavailable(error)) {
-        return { items: observationPointsMock.filter(p => p.latitude !== null && p.latitude >= minLatitude), source: 'mock' as Source }
+        const items = observationPointsMock.filter(p => p.latitude !== null && p.latitude >= minLatitude)
+        return { items: items.slice(offset, offset + catalogPageSize), source: 'mock' as Source, total: items.length }
       }
       return rejectWithValue(requestError(error))
     }
@@ -59,26 +69,27 @@ export const loadObservationPoints = createPointsThunk(
 
 export const loadObservationPointFeed = createPointsThunk(
   'observationPoints/loadFeed',
-  async (id: string | undefined, { getState, rejectWithValue, signal }) => {
-    if (id !== undefined && !/^[1-9]\d*$/.test(id)) return rejectWithValue('Точка наблюдения не найдена')
+  async ({ id, after }: { id?: string; after?: string }, { getState, rejectWithValue, signal }) => {
+    if ([id, after].some(value => value !== undefined && (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value))))) {
+      return rejectWithValue('Точка наблюдения не найдена')
+    }
     const { auth } = getState()
     const params = { headers: authorizationHeaders(auth.token), signal }
     try {
-      // The API selects the next point through `after`, not GET /:id.
-      const response = await observationPointsApi.observationPoints.observationPointsList(undefined, params)
-      const items = response.data.map(pointFromResponse)
-      const index = id === undefined ? 0 : items.findIndex(point => String(point.id) === id)
-      if (index < 0 || !items.length) return rejectWithValue('Точка наблюдения не найдена')
-      const previous = index === 0 ? undefined : items[index - 1].id
-      const feed = await observationPointsApi.observationPoints.feedList({ after: previous }, params)
-      const point = pointFromResponse(feed.data)
-      if (id !== undefined && String(point.id) !== id) return rejectWithValue('Точка наблюдения не найдена')
-      return { point, nextId: items[(index + 1) % items.length].id, source: 'api' as Source }
+      const response = await observationPointsApi.observationPoints.feedList(
+        { id: id === undefined ? undefined : Number(id), after: after === undefined ? undefined : Number(after) },
+        params,
+      )
+      return { point: pointFromResponse(response.data), source: 'api' as Source }
     } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 404) {
+        return rejectWithValue('Точка наблюдения не найдена')
+      }
       if (!auth.isAuthenticated && apiUnavailable(error)) {
-        const index = id === undefined ? 0 : observationPointsMock.findIndex(point => String(point.id) === id)
-        if (index < 0) return rejectWithValue('Точка наблюдения не найдена')
-        return { point: observationPointsMock[index], nextId: observationPointsMock[(index + 1) % observationPointsMock.length].id, source: 'mock' as Source }
+        const index = observationPointsMock.findIndex(point => String(point.id) === (id ?? after))
+        if (id !== undefined && index < 0) return rejectWithValue('Точка наблюдения не найдена')
+        const position = id === undefined ? (index + 1) % observationPointsMock.length : index
+        return { point: observationPointsMock[position], source: 'mock' as Source }
       }
       return rejectWithValue(requestError(error))
     }
@@ -146,7 +157,11 @@ const observationPointsSlice = createSlice({
   name: 'observationPoints', initialState,
   reducers: {
     setLatitudeInput(state, action: PayloadAction<number>) { state.latitudeInput = action.payload },
-    applyLatitudeFilter(state) { state.minLatitude = state.latitudeInput },
+    applyLatitudeFilter(state) {
+      state.minLatitude = state.latitudeInput
+      state.catalog.page = 1
+    },
+    setCatalogPage(state, action: PayloadAction<number>) { state.catalog.page = action.payload },
     clearMutationError(state) { state.mutation.error = null },
   },
   extraReducers: builder => {
@@ -156,6 +171,8 @@ const observationPointsSlice = createSlice({
     }).addCase(loadObservationPoints.fulfilled, (state, action) => {
       if (state.catalog.requestId !== action.meta.requestId) return
       Object.assign(state.catalog, action.payload, { loading: false })
+      const lastPage = Math.max(1, Math.ceil(state.catalog.total / catalogPageSize))
+      state.catalog.page = Math.min(state.catalog.page, lastPage)
     }).addCase(loadObservationPoints.rejected, (state, action) => {
       if (state.catalog.requestId !== action.meta.requestId) return
       Object.assign(state.catalog, { loading: false, items: [], error: action.meta.aborted ? null : action.payload ?? 'Ошибка загрузки каталога' })
@@ -200,5 +217,5 @@ const observationPointsSlice = createSlice({
     })
   },
 })
-export const { setLatitudeInput, applyLatitudeFilter, clearMutationError } = observationPointsSlice.actions
+export const { setLatitudeInput, applyLatitudeFilter, setCatalogPage, clearMutationError } = observationPointsSlice.actions
 export default observationPointsSlice.reducer

@@ -278,13 +278,25 @@ export class Api<
      * @summary Список точек наблюдения
      * @request GET:/observation_points
      * @response `200` `(DtoObservationPointList)[]` OK
-     * @response `400` `void` Недопустимое значение широты
+     * @response `400` `void` Недопустимое значение широты, limit или offset
      * @response `500` `void` Internal Server Error
      */
     observationPointsList: (
       query?: {
         /** Минимальная широта, от -90 до 90 */
         min_latitude?: number;
+        /**
+         * Максимальное количество точек в ответе
+         * @min 1
+         * @max 100
+         */
+        limit?: number;
+        /**
+         * Количество пропускаемых точек
+         * @min 0
+         * @default 0
+         */
+        offset?: number;
       },
       params: RequestParams = {},
     ) =>
@@ -360,19 +372,21 @@ export class Api<
       }),
 
     /**
-     * @description Ровно одна услуга: без параметра — первая, с after — следующая за указанной. Когда следующей нет, лента замыкается на первую. Без токена или с недействительным токеном запрос выполняется как гостевой: liked всегда 0.
+     * @description Без параметров возвращает первую точку из набора сессии, с id — указанную точку, с after — следующую в порядке Redis. После последней точки создаётся новый случайный набор. Прямой переход к точке вне текущего набора открывает эту точку, затем «Далее» ведёт к началу набора. Без действительного токена liked равен 0.
      *
      * @tags Точки наблюдения
      * @name FeedList
      * @summary Лента
      * @request GET:/observation_points/feed
      * @response `200` `DtoObservationPointFeed` OK
-     * @response `400` `void` Недопустимый идентификатор
-     * @response `404` `void` Опубликованных услуг нет
+     * @response `400` `void` Недопустимый идентификатор или оба параметра переданы одновременно
+     * @response `404` `void` Опубликованных точек нет или указанная точка недоступна
      * @response `500` `void` Internal Server Error
      */
     feedList: (
       query?: {
+        /** Идентификатор точки для прямого открытия */
+        id?: number;
         /** Идентификатор предыдущей показанной услуги */
         after?: number;
       },

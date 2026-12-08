@@ -35,7 +35,10 @@ export function ObservationPointCard({ observationPoint, onDelete }: Observation
       </div>
       <div className="card__foot">
         <span className="card__latitude">{formatLatitude(observationPoint.latitude, 2)}</span>
-        <span className="card__likes" aria-label={`Отметок «нравится»: ${observationPoint.likes}`}>
+        <span
+          className={observationPoint.likes === 0 ? 'card__likes card__likes--empty' : 'card__likes'}
+          aria-label={`Отметок «нравится»: ${observationPoint.likes}`}
+        >
           <span className="card__heart" aria-hidden="true" />{observationPoint.likes}
         </span>
       </div>

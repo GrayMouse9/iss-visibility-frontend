@@ -19,6 +19,12 @@
 }
 
 :root {
+    --font-size-caption: 12px;
+    --font-size-body: 14px;
+    --font-size-value: 18px;
+    --font-size-heading: 28px;
+    --bs-body-font-family: Commissioner, "Helvetica Neue", Arial, sans-serif;
+    --bs-body-font-size: var(--font-size-body);
     --bg: #F5F5F9;
     --ink: #022170;
     --accent: #022170;
@@ -44,6 +50,5 @@
 body {
     background: var(--field);
     line-height: normal;
-    font-family: Commissioner, "Helvetica Neue", Arial, sans-serif;
     color: var(--muted);
 }
