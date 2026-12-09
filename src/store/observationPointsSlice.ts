@@ -31,10 +31,11 @@ const initialState: ObservationPointsState = {
 type ThunkConfig = { state: RootState; rejectValue: string }
 const createPointsThunk = createAsyncThunk.withTypes<ThunkConfig>()
 
-function pointFromResponse(point: DtoObservationPointFeed & DtoObservationPointList): ObservationPoint {
+export function pointFromResponse(point: DtoObservationPointFeed & DtoObservationPointList): ObservationPoint {
   if (!Number.isSafeInteger(point.id) || !point.name) throw new Error('Некорректный ответ API')
   return {
     id: point.id!, name: point.name, description: point.description ?? '',
+    description_en: point.description_en ?? '',
     image_url: point.image_url ?? '', video_url: point.video_url ?? '',
     latitude: point.latitude ?? null, longitude: point.longitude ?? null,
     likes: point.likes ?? 0, is_mine: point.is_mine ?? 0, liked: point.liked ?? 0,

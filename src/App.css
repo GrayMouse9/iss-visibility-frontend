@@ -766,3 +766,17 @@ button.action[aria-pressed="false"] .action__icon--like { background: rgba(255,2
 }
 .creation-page .button--delete { background: var(--invert); color: var(--red); border: 1px solid var(--line); }
 .creation-page .input:focus-visible, .creation-page .file:focus-within { outline: 2px solid var(--ink); outline-offset: 3px; }
+.image-search {
+    display: grid;
+    gap: 8px;
+    margin-bottom: 20px;
+}
+
+.image-search input[type="file"] {
+    width: 100%;
+    font: inherit;
+}
+
+.image-search .text-button {
+    justify-self: start;
+}

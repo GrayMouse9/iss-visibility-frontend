@@ -41,6 +41,7 @@ export interface DtoObservationPointList {
   date_created?: string;
   date_formed?: string;
   description?: string;
+  description_en?: string;
   id?: number;
   image_url?: string;
   is_mine?: number;

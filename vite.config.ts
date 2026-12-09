@@ -18,6 +18,7 @@ function removeCorsHeaders(response: IncomingMessage) {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  optimizeDeps: { include: ['@huggingface/transformers'] },
   preview: { cors: false },
   server: {
     cors: false,

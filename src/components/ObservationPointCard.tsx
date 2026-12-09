@@ -1,6 +1,7 @@
 import { Card } from 'react-bootstrap'
 import { Link } from 'react-router-dom'
-import { defaultObservationPointImage, observationPointMediaUrl } from '../utils/observationPointMedia'
+import { defaultObservationPointImage } from '../utils/observationPointMedia'
+import { useObservationPointImage } from '../hooks/useObservationPointImage'
 import type { ObservationPoint } from '../types/observationPoint'
 import { formatLatitude } from '../utils/observationPointCoordinates'
 
@@ -11,12 +12,14 @@ interface ObservationPointCardProps {
 }
 
 export function ObservationPointCard({ observationPoint, onDelete }: ObservationPointCardProps) {
+  const imageUrl = useObservationPointImage(observationPoint.image_url)
+
   return (
     <Card as="article">
       <Link className="card__link" to={`/feed/${observationPoint.id}`}>
       <Card.Img
         className="card__image"
-        src={observationPointMediaUrl(observationPoint.image_url) || defaultObservationPointImage}
+        src={imageUrl || defaultObservationPointImage}
         alt={observationPoint.image_url ? observationPoint.name : 'Фото точки наблюдения отсутствует'}
         onError={(event) => {
           const image = event.currentTarget

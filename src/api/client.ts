@@ -1,8 +1,23 @@
 import axios from 'axios'
+import { isTauri } from '@tauri-apps/api/core'
+import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
 import { Api } from './generated/ObservationPointsApi'
 
-export const observationPointsApi = new Api({ baseURL: '/api', timeout: 15000 })
-export const authenticationApi = axios.create({ baseURL: '/api/users', timeout: 15000 })
+export const observationPointsApi = new Api(
+  isTauri()
+    ? {
+        baseURL: 'http://10.233.124.195:3001/api',
+        timeout: 15000,
+        adapter: 'fetch',
+        env: { fetch: tauriFetch },
+      }
+    : { baseURL: '/api', timeout: 15000 },
+)
+
+export const authenticationApi = axios.create({
+  baseURL: '/api/users',
+  timeout: 15000,
+})
 
 export function authorizationHeaders(token: string | null) {
   return token ? { Authorization: `Bearer ${token}` } : {}
