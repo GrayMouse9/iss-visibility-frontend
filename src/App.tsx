@@ -10,11 +10,13 @@ import { ObservationPointCreatePage } from './pages/ObservationPointCreatePage'
 import { LoginPage } from './pages/LoginPage'
 import { useAppSelector, useAppDispatch, selectBusy } from './store/store'
 import { clearMutationError } from './store/observationPointsSlice'
+import { isPagesDemo } from './config/deployment'
 import './App.css'
 
 function App() {
   const desktop = isTauri()
-  const startPath = desktop ? '/observation_points' : '/feed'
+  const readOnly = desktop || isPagesDemo
+  const startPath = readOnly ? '/observation_points' : '/feed'
   const { pathname } = useLocation()
   const isFeed = pathname === '/feed' || pathname.startsWith('/feed/')
   const busy = useAppSelector(selectBusy)
@@ -30,7 +32,7 @@ function App() {
           <Route path="/feed" element={<ObservationPointFeedPage />} />
           <Route path="/feed/:id" element={<ObservationPointFeedPage />} />
           <Route path="/observation_points" element={<ObservationPointsPage />} />
-          {!desktop && (
+          {!readOnly && (
             <>
               <Route path="/observation_points/new" element={<ObservationPointCreatePage />} />
               <Route path="/login" element={<LoginPage />} />
@@ -39,7 +41,7 @@ function App() {
           <Route path="*" element={<Navigate to={startPath} replace />} />
         </Routes>
       </Container>
-      <BottomNavigation desktop={desktop} />
+      <BottomNavigation readOnly={readOnly} />
       {(mutationError || (authError && pathname !== '/login')) && <div className="global-message">
         <RequestError message={mutationError || authError} />
         {mutationError && <button type="button" onClick={() => dispatch(clearMutationError())}>Закрыть</button>}

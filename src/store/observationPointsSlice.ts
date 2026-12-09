@@ -3,6 +3,7 @@ import type { PayloadAction } from '@reduxjs/toolkit'
 import axios from 'axios'
 import { observationPointsApi, authorizationHeaders, apiUnavailable, requestError } from '../api/client'
 import type { DtoObservationPointFeed, DtoObservationPointList, HandlerPublishRequest } from '../api/generated/ObservationPointsApi'
+import { isPagesDemo } from '../config/deployment'
 import { observationPointsMock } from '../mocks/observationPoints'
 import type { ObservationPoint } from '../types/observationPoint'
 import { loggedIn, loggedOut } from './authSlice'
@@ -47,24 +48,24 @@ export const loadObservationPoints = createPointsThunk(
   async (_, { getState, rejectWithValue, signal }) => {
     const { auth, observationPoints: { minLatitude, catalog } } = getState()
     const offset = (catalog.page - 1) * catalogPageSize
-    try {
-      const response = await observationPointsApi.observationPoints.observationPointsList(
-        { min_latitude: minLatitude, limit: catalogPageSize, offset },
-        { headers: authorizationHeaders(auth.token), signal },
-      )
-      const totalHeader = response.headers['x-total-count']
-      const total = Number(totalHeader)
-      if (typeof totalHeader !== 'string' || !/^\d+$/.test(totalHeader) || !Number.isSafeInteger(total)) {
-        return rejectWithValue('Ответ каталога не содержит корректного числа точек.')
+    if (!isPagesDemo) {
+      try {
+        const response = await observationPointsApi.observationPoints.observationPointsList(
+          { min_latitude: minLatitude, limit: catalogPageSize, offset },
+          { headers: authorizationHeaders(auth.token), signal },
+        )
+        const totalHeader = response.headers['x-total-count']
+        const total = Number(totalHeader)
+        if (typeof totalHeader !== 'string' || !/^\d+$/.test(totalHeader) || !Number.isSafeInteger(total)) {
+          return rejectWithValue('Ответ каталога не содержит корректного числа точек.')
+        }
+        return { items: response.data.map(pointFromResponse), source: 'api' as Source, total }
+      } catch (error) {
+        if (auth.isAuthenticated || !apiUnavailable(error)) return rejectWithValue(requestError(error))
       }
-      return { items: response.data.map(pointFromResponse), source: 'api' as Source, total }
-    } catch (error) {
-      if (!auth.isAuthenticated && apiUnavailable(error)) {
-        const items = observationPointsMock.filter(p => p.latitude !== null && p.latitude >= minLatitude)
-        return { items: items.slice(offset, offset + catalogPageSize), source: 'mock' as Source, total: items.length }
-      }
-      return rejectWithValue(requestError(error))
     }
+    const items = observationPointsMock.filter(point => point.latitude !== null && point.latitude >= minLatitude)
+    return { items: items.slice(offset, offset + catalogPageSize), source: 'mock' as Source, total: items.length }
   },
 )
 
@@ -74,26 +75,26 @@ export const loadObservationPointFeed = createPointsThunk(
     if ([id, after].some(value => value !== undefined && (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value))))) {
       return rejectWithValue('Точка наблюдения не найдена')
     }
-    const { auth } = getState()
-    const params = { headers: authorizationHeaders(auth.token), signal }
-    try {
-      const response = await observationPointsApi.observationPoints.feedList(
-        { id: id === undefined ? undefined : Number(id), after: after === undefined ? undefined : Number(after) },
-        params,
-      )
-      return { point: pointFromResponse(response.data), source: 'api' as Source }
-    } catch (error) {
-      if (axios.isAxiosError(error) && error.response?.status === 404) {
-        return rejectWithValue('Точка наблюдения не найдена')
+    if (!isPagesDemo) {
+      const { auth } = getState()
+      const params = { headers: authorizationHeaders(auth.token), signal }
+      try {
+        const response = await observationPointsApi.observationPoints.feedList(
+          { id: id === undefined ? undefined : Number(id), after: after === undefined ? undefined : Number(after) },
+          params,
+        )
+        return { point: pointFromResponse(response.data), source: 'api' as Source }
+      } catch (error) {
+        if (axios.isAxiosError(error) && error.response?.status === 404) {
+          return rejectWithValue('Точка наблюдения не найдена')
+        }
+        if (auth.isAuthenticated || !apiUnavailable(error)) return rejectWithValue(requestError(error))
       }
-      if (!auth.isAuthenticated && apiUnavailable(error)) {
-        const index = observationPointsMock.findIndex(point => String(point.id) === (id ?? after))
-        if (id !== undefined && index < 0) return rejectWithValue('Точка наблюдения не найдена')
-        const position = id === undefined ? (index + 1) % observationPointsMock.length : index
-        return { point: observationPointsMock[position], source: 'mock' as Source }
-      }
-      return rejectWithValue(requestError(error))
     }
+    const index = observationPointsMock.findIndex(point => String(point.id) === (id ?? after))
+    if (id !== undefined && index < 0) return rejectWithValue('Точка наблюдения не найдена')
+    const position = id === undefined ? (index + 1) % observationPointsMock.length : index
+    return { point: observationPointsMock[position], source: 'mock' as Source }
   },
 )
 

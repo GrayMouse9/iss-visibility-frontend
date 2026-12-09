@@ -16,7 +16,8 @@ function removeCorsHeaders(response: IncomingMessage) {
 }
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  base: mode === 'pages' ? '/iss-visibility-frontend/' : '/',
   plugins: [react()],
   optimizeDeps: { include: ['@huggingface/transformers'] },
   preview: { cors: false },
@@ -47,4 +48,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))

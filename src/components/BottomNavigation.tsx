@@ -6,7 +6,7 @@ import { clearTokenCookie } from '../api/authentication'
 import { authenticationStarted, loggedOut, authenticationFailed } from '../store/authSlice'
 import { useAppDispatch, useAppSelector, selectBusy } from '../store/store'
 
-export function BottomNavigation({ desktop }: { desktop: boolean }) {
+export function BottomNavigation({ readOnly }: { readOnly: boolean }) {
   const { isAuthenticated, token } = useAppSelector(state => state.auth)
   const busy = useAppSelector(selectBusy)
   const dispatch = useAppDispatch()
@@ -33,13 +33,13 @@ export function BottomNavigation({ desktop }: { desktop: boolean }) {
       <Nav.Link as={NavLink} className="tab" to="/feed">
         <span className="tab__icon tab__icon--feed" aria-hidden="true" /><span className="tab__label">Лента</span>
       </Nav.Link>
-      {!desktop && (isAuthenticated
+      {!readOnly && (isAuthenticated
         ? <Nav.Link as={NavLink} className="tab" to="/observation_points/new"><span className="tab__icon tab__icon--add" aria-hidden="true" /><span className="tab__label">Добавление</span></Nav.Link>
         : <Nav.Link as="button" className="tab" type="button" disabled><span className="tab__icon tab__icon--add" aria-hidden="true" /><span className="tab__label">Добавление</span></Nav.Link>)}
       <Nav.Link as={NavLink} className="tab" to="/observation_points" end>
         <span className="tab__icon tab__icon--points" aria-hidden="true" /><span className="tab__label">Плитка</span>
       </Nav.Link>
-      {!desktop && (isAuthenticated
+      {!readOnly && (isAuthenticated
         ? <Nav.Link as="button" className="tab" type="button" disabled={busy} onClick={() => { void logout() }}><span className="tab__icon tab__icon--login" aria-hidden="true" /><span className="tab__label">Выход</span></Nav.Link>
         : <Nav.Link as={NavLink} className="tab" to="/login"><span className="tab__icon tab__icon--login" aria-hidden="true" /><span className="tab__label">Войти</span></Nav.Link>)}
     </Nav>

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { ObservationPointCard } from '../components/ObservationPointCard'
 import { ObservationPointLatitudeFilter } from '../components/ObservationPointLatitudeFilter'
+import { isPagesDemo } from '../config/deployment'
 import { RequestError } from '../components/RequestError'
 import { useObservationPointImageSearch } from '../hooks/useObservationPointImageSearch'
 import { useAppDispatch, useAppSelector } from '../store/store'
@@ -39,7 +40,7 @@ export function ObservationPointsPage() {
       if (value === minLatitude && page === 1) dispatch(loadObservationPoints())
       else dispatch(applyLatitudeFilter())
     }} />
-    <div className="image-search">
+    {!isPagesDemo && <div className="image-search">
       <label className="field__label" htmlFor="observation-search-image">Поиск по фото</label>
       <input id="observation-search-image" type="file" accept="image/*" disabled={imageSearch.loading}
         onChange={event => {
@@ -50,7 +51,7 @@ export function ObservationPointsPage() {
       {showResults && <button className="text-button" type="button" onClick={imageSearch.reset}>Сбросить поиск</button>}
       {imageSearch.loading && <p role="status">Ищем похожие точки…</p>}
       <RequestError message={imageSearch.error} />
-    </div>
+    </div>}
     <RequestError message={catalog.error} onRetry={() => dispatch(loadObservationPoints())} />
     <div className="grid">
       {points.map(point => <ObservationPointCard key={point.id} observationPoint={point}
