@@ -10,37 +10,11 @@ import type { ProgressCallback } from '@huggingface/transformers'
 
 env.allowLocalModels = false
 env.allowRemoteModels = true
+if (env.backends.onnx.wasm) env.backends.onnx.wasm.numThreads = 1
 
 const MODEL_ID = 'Xenova/siglip-base-patch16-224'
-
-async function loadSiglip(progressCallback?: ProgressCallback) {
-  const options = {
-    device: 'wasm',
-    dtype: 'q8',
-    progress_callback: progressCallback,
-  } as const
-
-  const tokenizer = await AutoTokenizer.from_pretrained(MODEL_ID, {
-    progress_callback: progressCallback,
-  })
-  const processor = await AutoProcessor.from_pretrained(MODEL_ID, {
-    progress_callback: progressCallback,
-  })
-  const textModel = await SiglipTextModel.from_pretrained(MODEL_ID, options)
-  const visionModel = await SiglipVisionModel.from_pretrained(MODEL_ID, options)
-
-  return { tokenizer, processor, textModel, visionModel }
-}
-
-let models: ReturnType<typeof loadSiglip> | undefined
-
-export function getSiglip(progressCallback?: ProgressCallback) {
-  models ??= loadSiglip(progressCallback).catch((error: unknown) => {
-    models = undefined
-    throw error
-  })
-  return models
-}
+const progress: ProgressCallback = data => self.postMessage({ type: 'progress', data })
+const modelOptions = { device: 'wasm', dtype: 'q8', progress_callback: progress } as const
 
 export type SearchMessage =
   | { type: 'init'; data: { id: number; description_en: string }[] }
@@ -65,46 +39,49 @@ self.addEventListener('message', async (event: MessageEvent<SearchMessage>) => {
       return
     }
 
-    const { tokenizer, processor, textModel, visionModel } = await getSiglip(
-      data => self.postMessage({ type: 'progress', data }),
-    )
-
     if (request.type === 'init') {
+      const tokenizer = await AutoTokenizer.from_pretrained(MODEL_ID, { progress_callback: progress })
       const descriptions = request.data.map(point => point.description_en)
       const inputs = tokenizer(descriptions, {
         padding: 'max_length',
         truncation: true,
       })
-      const { pooler_output } = await textModel(inputs)
-      const { data, dims } = pooler_output
-      const size = dims[1]
-
-      if (!(data instanceof Float32Array) || !size || dims[0] !== descriptions.length) {
-        throw new Error('Модель вернула некорректные векторы описаний.')
-      }
-
+      const textModel = await SiglipTextModel.from_pretrained(MODEL_ID, modelOptions)
       const embeddings: Record<number, number[]> = {}
-      request.data.forEach((point, index) => {
-        embeddings[point.id] = Array.from(
-          data.subarray(index * size, (index + 1) * size),
-        )
-      })
-
+      try {
+        const { pooler_output } = await textModel(inputs)
+        const { data, dims } = pooler_output
+        const size = dims[1]
+        if (!(data instanceof Float32Array) || !size || dims[0] !== descriptions.length) {
+          throw new Error('Модель вернула некорректные векторы описаний.')
+        }
+        request.data.forEach((point, index) => {
+          embeddings[point.id] = Array.from(data.subarray(index * size, (index + 1) * size))
+        })
+      } finally {
+        await textModel.dispose()
+      }
       self.postMessage({ type: 'text_embeddings_ready', data: embeddings })
       return
     }
 
+    const processor = await AutoProcessor.from_pretrained(MODEL_ID, { progress_callback: progress })
     const image = await RawImage.read(request.data)
     const inputs = await processor(image)
-    const { pooler_output } = await visionModel(inputs)
-
-    if (!(pooler_output.data instanceof Float32Array)) {
-      throw new Error('Модель вернула некорректный вектор фотографии.')
+    const visionModel = await SiglipVisionModel.from_pretrained(MODEL_ID, modelOptions)
+    let embedding: number[]
+    try {
+      const { pooler_output } = await visionModel(inputs)
+      if (!(pooler_output.data instanceof Float32Array)) {
+        throw new Error('Модель вернула некорректный вектор фотографии.')
+      }
+      embedding = Array.from(pooler_output.data)
+    } finally {
+      await visionModel.dispose()
     }
-
     self.postMessage({
       type: 'image_embedding_ready',
-      data: Array.from(pooler_output.data),
+      data: embedding,
     })
   } catch (error) {
     self.postMessage({

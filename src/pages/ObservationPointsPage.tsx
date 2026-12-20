@@ -14,7 +14,7 @@ export function ObservationPointsPage() {
   const { token, isAuthenticated } = useAppSelector(state => state.auth)
   const { page, total } = catalog
   const totalPages = Math.ceil(total / catalogPageSize)
-  const imageSearch = useObservationPointImageSearch(minLatitude, token)
+  const imageSearch = useObservationPointImageSearch()
   const showResults = imageSearch.results !== null
   const points = imageSearch.results ?? catalog.items
 
@@ -22,6 +22,11 @@ export function ObservationPointsPage() {
     const request = dispatch(loadObservationPoints())
     return () => { request.abort() }
   }, [dispatch, minLatitude, page, token])
+
+  function changePage(nextPage: number) {
+    imageSearch.reset()
+    dispatch(setCatalogPage(nextPage))
+  }
 
   async function remove(id: number, name: string) {
     if (!window.confirm(`Удалить точку «${name}»?`)) return
@@ -40,12 +45,13 @@ export function ObservationPointsPage() {
       else dispatch(applyLatitudeFilter())
     }} />
     <div className="image-search">
-      <label className="field__label" htmlFor="observation-search-image">Поиск по фото</label>
-      <input id="observation-search-image" type="file" accept="image/*" disabled={imageSearch.loading}
+      <label className="field__label" htmlFor="observation-search-image">Поиск по фото на текущей странице</label>
+      <input id="observation-search-image" type="file" accept="image/*"
+        disabled={imageSearch.loading || catalog.loading || catalog.items.length === 0 || !!catalog.error}
         onChange={event => {
           const file = event.currentTarget.files?.[0]
           event.currentTarget.value = ''
-          if (file) void imageSearch.search(file)
+          if (file) void imageSearch.search(file, catalog.items)
         }} />
       {showResults && <button className="text-button" type="button" onClick={imageSearch.reset}>Сбросить поиск</button>}
       {imageSearch.loading && <p role="status">Ищем похожие точки…</p>}
@@ -58,12 +64,12 @@ export function ObservationPointsPage() {
       {showResults && points.length === 0 && <p className="empty" role="status">Похожие точки не найдены</p>}
       {!showResults && !catalog.loading && !catalog.error && points.length === 0 && <p className="empty" role="status">Ничего не найдено</p>}
     </div>
-    {!showResults && !catalog.error && totalPages > 1 && <nav className="catalog-pagination" aria-label="Страницы каталога">
-      <button className="catalog-pagination__button" type="button" disabled={page === 1} onClick={() => dispatch(setCatalogPage(page - 1))}>Назад</button>
+    {!catalog.error && totalPages > 1 && <nav className="catalog-pagination" aria-label="Страницы каталога">
+      <button className="catalog-pagination__button" type="button" disabled={page === 1} onClick={() => changePage(page - 1)}>Назад</button>
       <span className="catalog-pagination__status" aria-live="polite">
         Страница <strong>{pageNumberFormat.format(page)}</strong> из <strong>{pageNumberFormat.format(totalPages)}</strong>
       </span>
-      <button className="catalog-pagination__button" type="button" disabled={page >= totalPages} onClick={() => dispatch(setCatalogPage(page + 1))}>Далее</button>
+      <button className="catalog-pagination__button" type="button" disabled={page >= totalPages} onClick={() => changePage(page + 1)}>Далее</button>
     </nav>}
   </section>
 }

@@ -1,38 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { authorizationHeaders, observationPointsApi } from '../api/client'
 import { cosineSimilarity } from '../search/cosineSimilarity'
 import { cacheTextEmbeddings } from '../store/imageSearchSlice'
-import { pointFromResponse } from '../store/observationPointsSlice'
 import { useAppDispatch, useAppSelector } from '../store/store'
 import type { ObservationPoint } from '../types/observationPoint'
 import type { SearchMessage, SearchResponse, SearchResults } from '../workers/search.worker'
 
-const pageSize = 100
 const similarityThreshold = 0.07
 const topK = 2
-
-type SearchCandidate = ObservationPoint & { description_en: string }
-
-async function loadCandidates(minLatitude: number, token: string | null, signal: AbortSignal) {
-  const candidates = new Map<number, SearchCandidate>()
-
-  for (let offset = 0; ; offset += pageSize) {
-    const { data } = await observationPointsApi.observationPoints.observationPointsList(
-      { min_latitude: minLatitude, limit: pageSize, offset },
-      { headers: authorizationHeaders(token), signal },
-    )
-
-    for (const point of data) {
-      const description = point.description_en?.trim()
-      if (description) {
-        const candidate = pointFromResponse(point)
-        candidates.set(candidate.id, { ...candidate, description_en: description })
-      }
-    }
-
-    if (data.length < pageSize) return [...candidates.values()]
-  }
-}
 
 function requestWorker<Type extends keyof SearchResults>(
   worker: Worker,
@@ -81,7 +55,7 @@ function requestWorker<Type extends keyof SearchResults>(
   })
 }
 
-export function useObservationPointImageSearch(minLatitude: number, token: string | null) {
+export function useObservationPointImageSearch() {
   const dispatch = useAppDispatch()
   const cache = useAppSelector(state => state.imageSearch.textEmbeddings)
   const worker = useRef<Worker | null>(null)
@@ -108,7 +82,7 @@ export function useObservationPointImageSearch(minLatitude: number, token: strin
     setError('')
   }
 
-  async function search(file: File) {
+  async function search(file: File, pageItems: readonly ObservationPoint[]) {
     if (active.current) return
 
     const controller = new AbortController()
@@ -119,8 +93,10 @@ export function useObservationPointImageSearch(minLatitude: number, token: strin
     setError('')
 
     try {
-      const candidates = await loadCandidates(minLatitude, token, signal)
-      signal.throwIfAborted()
+      const candidates = pageItems.flatMap(point => {
+        const description = point.description_en?.trim()
+        return description ? [{ ...point, description_en: description }] : []
+      })
       if (candidates.length === 0) {
         setResults([])
         return
